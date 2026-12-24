@@ -45,30 +45,24 @@ jobs:
           )
           protected=("wickbound" "wickbound-privacy")
 
-          for repo in "${protected[@]}"; do
-            if gh api "repos/$owner/$repo" >/dev/null; then
-              echo "Preserved: $owner/$repo"
-            else
-              echo "::error::A protected repository could not be verified: $owner/$repo"
-              exit 1
-            fi
+          # Preflight: every protected repo and every requested target must be
+          # readable before any destructive operation begins.
+          for repo in "${protected[@]}" "${targets[@]}"; do
+            gh api "repos/$owner/$repo" >/dev/null
+            echo "Preflight passed: $owner/$repo"
           done
 
           for repo in "${targets[@]}"; do
-            echo "Checking exact target: $owner/$repo"
-            if gh api "repos/$owner/$repo" >/dev/null 2>&1; then
-              gh api --method DELETE "repos/$owner/$repo"
-              echo "Delete request accepted: $owner/$repo"
-            else
-              echo "Already absent or inaccessible: $owner/$repo"
-            fi
+            echo "Deleting exact approved target: $owner/$repo"
+            gh api --method DELETE "repos/$owner/$repo"
           done
 
           echo "Verifying deletion results..."
           for repo in "${targets[@]}"; do
-            code="$(gh api --include "repos/$owner/$repo" 2>&1 >/dev/null | sed -n '1s/.*HTTP\/[^ ]* \([0-9][0-9][0-9]\).*/\1/p' || true)"
+            response="$(gh api --include "repos/$owner/$repo" 2>&1 || true)"
+            code="$(printf '%s\n' "$response" | sed -n '1s/.*HTTP\/[^ ]* \([0-9][0-9][0-9]\).*/\1/p')"
             if [[ "$code" == "404" ]]; then
-              echo "Verified absent: $owner/$repo"
+              echo "Verified deleted: $owner/$repo"
             else
               echo "::error::Could not verify deletion of $owner/$repo (HTTP ${code:-unknown})."
               exit 1

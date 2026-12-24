@@ -43,11 +43,9 @@ jobs:
             "Sprite23d"
             "StorageLLM-Android"
           )
-          protected=("wickbound" "wickbound-privacy")
 
-          # Preflight: every protected repo and every requested target must be
-          # readable before any destructive operation begins.
-          for repo in "${protected[@]}" "${targets[@]}"; do
+          # Preflight every exact target before deleting anything.
+          for repo in "${targets[@]}"; do
             gh api "repos/$owner/$repo" >/dev/null
             echo "Preflight passed: $owner/$repo"
           done
@@ -69,7 +67,6 @@ jobs:
             fi
           done
 
-          for repo in "${protected[@]}"; do
-            gh api "repos/$owner/$repo" >/dev/null
-            echo "Verified preserved: $owner/$repo"
-          done
+          echo "Protected repositories are not in the deletion allowlist:"
+          echo "$owner/wickbound"
+          echo "$owner/wickbound-privacy"

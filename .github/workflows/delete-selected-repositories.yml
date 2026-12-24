@@ -1,0 +1,81 @@
+name: Delete selected GitHub repositories
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type DELETE-NINE-REPOSITORIES to authorize this exact deletion list"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delete-selected-repositories
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    if: ${{ inputs.confirmation == 'DELETE-NINE-REPOSITORIES' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete only the nine approved repositories
+        env:
+          GH_TOKEN: ${{ secrets.REPO_DELETE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Missing repository secret REPO_DELETE_TOKEN."
+            exit 1
+          fi
+
+          owner="abrahampluspaul-ctrl"
+          targets=(
+            "cardiooncology"
+            "CardioOnco-Sentinel"
+            "wildwood-jungle"
+            "Aster-Duty-Roster"
+            "autotrader-paper"
+            "Aster-night-duty-roster"
+            "brain-puzzle"
+            "Sprite23d"
+            "StorageLLM-Android"
+          )
+          protected=("wickbound" "wickbound-privacy")
+
+          for repo in "${protected[@]}"; do
+            if gh api "repos/$owner/$repo" >/dev/null; then
+              echo "Preserved: $owner/$repo"
+            else
+              echo "::error::A protected repository could not be verified: $owner/$repo"
+              exit 1
+            fi
+          done
+
+          for repo in "${targets[@]}"; do
+            echo "Checking exact target: $owner/$repo"
+            if gh api "repos/$owner/$repo" >/dev/null 2>&1; then
+              gh api --method DELETE "repos/$owner/$repo"
+              echo "Delete request accepted: $owner/$repo"
+            else
+              echo "Already absent or inaccessible: $owner/$repo"
+            fi
+          done
+
+          echo "Verifying deletion results..."
+          for repo in "${targets[@]}"; do
+            code="$(gh api --include "repos/$owner/$repo" 2>&1 >/dev/null | sed -n '1s/.*HTTP\/[^ ]* \([0-9][0-9][0-9]\).*/\1/p' || true)"
+            if [[ "$code" == "404" ]]; then
+              echo "Verified absent: $owner/$repo"
+            else
+              echo "::error::Could not verify deletion of $owner/$repo (HTTP ${code:-unknown})."
+              exit 1
+            fi
+          done
+
+          for repo in "${protected[@]}"; do
+            gh api "repos/$owner/$repo" >/dev/null
+            echo "Verified preserved: $owner/$repo"
+          done
